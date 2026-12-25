@@ -65,7 +65,8 @@ export class Attachments {
     if (!attachmentResources.includes(entityType as typeof attachmentResources[number])) throw new Error('Unsupported resource name')
     const metadata = await this.tp.api<Row>('GET', [entityType, 'meta'])
     const descriptor = fields(metadata).get('Attachments')
-    return { entityType, attachments: Boolean(descriptor?.CanGet), descriptor, directCaseRunAttachment: entityType === 'TestCaseRuns' && Boolean(descriptor?.CanGet), upload: descriptor?.CanGet ? 'General-backed entities verified individually; other owners are read/update/delete only' : 'unavailable', metadata: safeMetadata(metadata) }
+    const upload = entityType === 'TestPlanRuns' ? 'Editable runs verified directly by ID' : 'General-backed entities verified individually; other owners are read/update/delete only'
+    return { entityType, attachments: Boolean(descriptor?.CanGet), descriptor, directCaseRunAttachment: entityType === 'TestCaseRuns' && Boolean(descriptor?.CanGet), upload: descriptor?.CanGet ? upload : 'unavailable', metadata: safeMetadata(metadata) }
   }
   async target(target: AttachmentTarget, write = false) {
     const capabilities = await this.capabilities(target.entityType)
@@ -115,8 +116,10 @@ export class Attachments {
   async create(target: AttachmentTarget, source: FileSource, operationId: string) {
     const local = await sourceBytes(source)
     const entity = await this.target(target, true)
-    const general = await this.tp.api<Row>('GET', ['Generals', target.entityId])
-    if (String(general?.Id) !== target.entityId || (general.ResourceType && entity.ResourceType && general.ResourceType !== entity.ResourceType)) throw new Error('UploadFile supports General-backed owners only; this target is not verified as a General')
+    if (target.entityType !== 'TestPlanRuns') {
+      const general = await this.tp.api<Row>('GET', ['Generals', target.entityId])
+      if (String(general?.Id) !== target.entityId || (general.ResourceType && entity.ResourceType && general.ResourceType !== entity.ResourceType)) throw new Error('UploadFile supports General-backed owners only; this target is not verified as a General')
+    }
     const attachmentMeta = await this.tp.api<Row>('GET', ['Attachments', 'meta'])
     if (attachmentMeta.CanCreate !== true) throw new Error('Attachment creation is unsupported by metadata')
     const journalRoot = resolve(process.env.TP_ATTACHMENT_JOURNAL_DIR || join(tmpdir(), 'tp-mcp-attachment-operations'))

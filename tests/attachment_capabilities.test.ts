@@ -28,6 +28,7 @@ function fixture() {
       return structuredClone(found)
     }
     if (resource === 'TestCaseRuns') { if (method === 'POST') Object.assign(cases[id], body); return structuredClone(cases[id]) }
+    if (resource === 'TestPlanRuns') return { Id: Number(id), ResourceType: 'TestPlanRun' }
     return { Id: Number(id), ResourceType: 'Bug' }
   })
   const tp = { api, apiAll: vi.fn(async () => structuredClone(files)), addAttachedFile: vi.fn(async () => { files.push({ Id: 2, Name: 'new.txt', General: { Id: 50 }, Size: 3 }); return 'OK' }) }
@@ -35,6 +36,16 @@ function fixture() {
   return { service, tp, files, cases }
 }
 describe('attachment CRUD and recovery', () => {
+  it('uploads to an editable TestPlanRun without looking it up in Generals', async () => {
+    const f = fixture()
+    const editable = vi.spyOn(f.service.management, 'editable').mockResolvedValue({} as any)
+    const source = { fileContent: 'YWJj', fileName: 'new.txt' }
+    const result = await f.service.create({ entityType: 'TestPlanRuns', entityId: '50' }, source, 'run-upload')
+    expect(editable).toHaveBeenCalledWith('50')
+    expect(f.tp.api.mock.calls.some(([, path]) => path[0] === 'Generals')).toBe(false)
+    expect(f.tp.addAttachedFile).toHaveBeenCalledWith('50', expect.objectContaining(source))
+    expect(result).toMatchObject({ verified: true, attachments: [{ Id: 2, General: { Id: 50 } }] })
+  })
   it('validates ownership before content access or mutation', async () => {
     const f = fixture(); f.files[0].General.Id = 99
     await expect(f.service.update('1', target, { name: 'wrong.txt' })).rejects.toThrow('does not belong')
